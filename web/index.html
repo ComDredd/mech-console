@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mech Console</title>
+<!-- Mech Console · MIT License · (c) 2026 Com.Dredd -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@font-face{font-family:Rajdhani;font-weight:500;src:url(fonts/rajdhani-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:Rajdhani;font-weight:600;src:url(fonts/rajdhani-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:Rajdhani;font-weight:700;src:url(fonts/rajdhani-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:TechMono;font-weight:400;src:url(fonts/share-tech-mono-latin-400-normal.woff2) format("woff2")}
+
+:root{
+  --u:1vh;                                 /* everything scales with screen height */
+  --acc:#ff2d2d;  --acc2:#b3121a; --accd:rgba(255,45,45,.35);
+  --steel:#cfd3da; --grey:#8b9099; --dim:#26282d; --white:#f3f4f6;
+  --warn:#ffb000; --hot:#ff2d2d; --go:#3dff8c;
+  --panel:rgba(9,9,11,.74);
+  --col:calc(46*var(--u));
+}
+body.yellow{--acc:#ffb000;--acc2:#a86f00;--accd:rgba(255,176,0,.4)}
+body.red{--acc:#ff1f1f;--acc2:#d10000;--accd:rgba(255,30,30,.6)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;background:#000;overflow:hidden}
+body{font-family:Rajdhani,"Arial Narrow",sans-serif;font-weight:600;color:var(--steel);text-transform:uppercase;
+  font-size:calc(1.8*var(--u));letter-spacing:.06em;cursor:default;user-select:none}
+.num,.mono{font-family:TechMono,monospace;font-weight:400;letter-spacing:.02em}
+
+/* ---------- scene layers ---------- */
+#bg,#fire{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#fire{mix-blend-mode:screen;opacity:.6;will-change:opacity}
+#fx{position:absolute;inset:0;width:100%;height:100%}
+#vig{position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse at 50% 45%,transparent 45%,rgba(0,0,0,.55) 100%)}
+body.red #vig{animation:redpulse 1.4s ease-in-out infinite;
+  background:radial-gradient(ellipse at 50% 45%,transparent 40%,rgba(200,0,0,.55) 100%)}
+@keyframes redpulse{50%{opacity:.35}}
+.scanl{position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,.12) 0 1px,transparent 1px 3px)}
+.sweep{position:absolute;left:0;right:0;height:22%;top:0;pointer-events:none;transform:translateY(-110%);will-change:transform;
+  background:linear-gradient(transparent,rgba(255,60,60,.05),transparent);animation:sweep 11s linear infinite}
+@keyframes sweep{to{transform:translateY(520%)}}
+
+/* ---------- HUD frame ---------- */
+.hud{position:absolute;inset:0}
+.topbar{position:absolute;top:calc(1.6*var(--u));display:flex;align-items:center;gap:calc(1*var(--u))}
+.topbar.l{left:calc(2*var(--u))} .topbar.r{right:calc(2*var(--u))}
+.brand{font-size:calc(4*var(--u));font-weight:700;color:var(--white);letter-spacing:.14em;line-height:1}
+.brand b{color:var(--acc)}
+.sub{font-size:calc(1.45*var(--u));color:var(--grey);letter-spacing:.22em}
+.chev{display:flex;gap:calc(.35*var(--u))}
+.chev i{width:calc(1.1*var(--u));height:calc(2.6*var(--u));background:var(--acc);transform:skewX(-25deg);opacity:.9}
+.chev i:nth-child(2){opacity:.6}.chev i:nth-child(3){opacity:.3}
+.status{display:flex;align-items:center;gap:calc(1*var(--u));background:var(--panel);border:1px solid var(--accd);
+  padding:calc(.6*var(--u)) calc(1.6*var(--u));clip-path:polygon(calc(1.2*var(--u)) 0,100% 0,100% 100%,0 100%,0 calc(1.2*var(--u)))}
+.status .k{font-size:calc(1.4*var(--u));color:var(--grey);letter-spacing:.2em}
+.status .v{font-size:calc(2.2*var(--u));color:var(--white);font-weight:700;white-space:nowrap;max-width:calc(60*var(--u));overflow:hidden;text-overflow:ellipsis}
+.dot{width:calc(1.2*var(--u));height:calc(1.2*var(--u));border-radius:50%;background:var(--go);box-shadow:0 0 calc(1*var(--u)) var(--go)}
+body.yellow .dot{background:var(--warn);box-shadow:0 0 calc(1*var(--u)) var(--warn)}
+body.red .dot{background:var(--hot);box-shadow:0 0 calc(1.4*var(--u)) var(--hot);animation:blink 1s steps(1) infinite}
+body.red .status .v,body.yellow .status .v{color:var(--acc)}
+@keyframes blink{50%{opacity:.2}}
+
+.colm{position:absolute;top:calc(8*var(--u));bottom:calc(2*var(--u));width:var(--col);display:flex;flex-direction:column;gap:calc(1.3*var(--u))}
+.colm.l{left:calc(2*var(--u))} .colm.r{right:calc(2*var(--u))}
+.panel{position:relative;background:var(--panel);border:1px solid rgba(255,255,255,.07);border-left:calc(.35*var(--u)) solid var(--acc);
+  padding:calc(1.1*var(--u)) calc(1.5*var(--u)) calc(1.2*var(--u));min-height:0;display:flex;flex-direction:column;
+  clip-path:polygon(0 0,calc(100% - 1.8*var(--u)) 0,100% calc(1.8*var(--u)),100% 100%,0 100%)}
+.panel::after{content:"";position:absolute;right:0;top:0;width:calc(2.6*var(--u));height:calc(2.6*var(--u));
+  background:linear-gradient(225deg,var(--acc) 0 30%,transparent 31%)}
+.ph{display:flex;align-items:baseline;gap:calc(1*var(--u));margin-bottom:calc(.9*var(--u));border-bottom:1px solid var(--accd);padding-bottom:calc(.4*var(--u))}
+.ph .t{font-size:calc(2.3*var(--u));font-weight:700;color:var(--white);letter-spacing:.16em}
+.ph .c{margin-left:auto;font-size:calc(1.3*var(--u));color:var(--acc)}
+.grow{flex:1 1 0}
+
+/* reactor */
+.reactor{display:flex;gap:calc(1.6*var(--u));align-items:center}
+.ring{position:relative;width:calc(15*var(--u));height:calc(15*var(--u));flex:0 0 auto}
+.ring canvas{position:absolute;inset:0;width:100%;height:100%}
+.ring .in{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ring .in .v{font-size:calc(4.4*var(--u));color:var(--white);line-height:1}
+.ring .in .k{font-size:calc(1.2*var(--u));color:var(--grey);letter-spacing:.2em}
+.ros{flex:1;display:grid;grid-template-columns:1fr;gap:calc(.5*var(--u))}
+.ro{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--dim);padding-bottom:calc(.25*var(--u))}
+.ro .k{font-size:calc(1.5*var(--u));color:var(--grey)}
+.ro .v{font-size:calc(2.4*var(--u));color:var(--white)}
+.ro .v small,.row .val small,.box .t small,.kv .v small{font-size:.62em;color:var(--grey)}
+
+/* bars */
+.bars{display:flex;flex-direction:column;gap:calc(.55*var(--u))}
+.row{display:grid;grid-template-columns:calc(12.5*var(--u)) 1fr calc(9.5*var(--u));align-items:center;gap:calc(.9*var(--u));height:calc(2.3*var(--u))}
+.row .lb{font-size:calc(1.45*var(--u));color:var(--grey);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.track{height:60%;display:flex;gap:calc(.22*var(--u))}
+.track b{flex:1;background:var(--dim);transform:skewX(-20deg);transition:background .4s}
+.track b.on{background:var(--steel)}
+.track b.warn{background:var(--warn)}
+.track b.hot{background:var(--hot);box-shadow:0 0 calc(.6*var(--u)) var(--hot)}
+.row .val{font-size:calc(1.9*var(--u));color:var(--white);text-align:right;white-space:nowrap}
+
+/* boxes */
+.boxes{display:grid;grid-template-columns:repeat(4,1fr);gap:calc(.6*var(--u))}
+.boxes.three{grid-template-columns:repeat(3,1fr)}
+.box{background:rgba(255,255,255,.04);border-top:calc(.25*var(--u)) solid var(--acc2);padding:calc(.4*var(--u)) calc(.8*var(--u));min-width:0}
+.box .n{font-size:calc(1.25*var(--u));color:var(--grey);display:block;white-space:nowrap}
+.box .t{font-size:calc(2.1*var(--u));color:var(--white);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.box .t.warn{color:var(--warn)}
+.box .s{font-size:calc(1.15*var(--u));color:var(--grey);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chart{position:relative;flex:1;min-height:calc(6*var(--u));margin-top:calc(.9*var(--u));
+  border-left:1px solid var(--accd);border-bottom:1px solid var(--accd)}
+.chart canvas{position:absolute;inset:0;width:100%;height:100%}
+.chart .key{position:absolute;top:0;right:0;font-size:calc(1.2*var(--u));display:flex;gap:calc(1.2*var(--u));color:var(--grey)}
+.chart .key span::before{content:"";display:inline-block;width:calc(1.4*var(--u));height:calc(.5*var(--u));margin-right:calc(.4*var(--u));background:var(--k);vertical-align:middle}
+
+/* clock */
+.clockrow{display:flex;align-items:flex-end;justify-content:space-between}
+.clock{font-size:calc(6.4*var(--u));color:var(--white);line-height:.9}
+.clock .s{font-size:.45em;color:var(--acc)}
+.date{font-size:calc(1.7*var(--u));color:var(--grey);text-align:right;line-height:1.25}
+.kvs{display:grid;grid-template-columns:1fr 1fr;column-gap:calc(1.6*var(--u));margin-top:calc(.8*var(--u))}
+.kv{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--dim);padding:calc(.25*var(--u)) 0}
+.kv .k{font-size:calc(1.4*var(--u));color:var(--grey)}
+.kv .v{font-size:calc(1.8*var(--u));color:var(--white)}
+
+/* environment */
+.env{display:flex;gap:calc(1.4*var(--u));align-items:stretch}
+.wxnow{flex:1;min-width:0}
+.wxtop{display:flex;align-items:center;gap:calc(1.2*var(--u))}
+.wxt{font-size:calc(5.6*var(--u));color:var(--white);line-height:1}
+.wxc{display:flex;flex-direction:column;line-height:1.2}
+.wxc b{font-size:calc(2.1*var(--u));color:var(--white)}
+.wxc span{font-size:calc(1.4*var(--u));color:var(--grey)}
+.ride{flex:0 0 calc(17*var(--u));border:1px solid var(--dim);border-left:calc(.5*var(--u)) solid var(--grey);padding:calc(.5*var(--u)) calc(1*var(--u));display:flex;flex-direction:column;justify-content:center}
+.ride .k{font-size:calc(1.25*var(--u));color:var(--grey);letter-spacing:.18em}
+.ride .go{font-size:calc(4.2*var(--u));font-weight:700;line-height:1.05;color:var(--grey)}
+.ride .why{font-size:calc(1.3*var(--u));color:var(--steel);line-height:1.2}
+.ride.ok{border-left-color:var(--go)} .ride.ok .go{color:var(--go)}
+.ride.caution{border-left-color:var(--warn)} .ride.caution .go{color:var(--warn)}
+.ride.no{border-left-color:var(--hot)} .ride.no .go{color:var(--hot)}
+.fc{display:grid;grid-template-columns:repeat(4,1fr);gap:calc(.6*var(--u));margin-top:calc(.9*var(--u))}
+.fc .d{background:rgba(255,255,255,.04);border-top:calc(.25*var(--u)) solid var(--dim);padding:calc(.35*var(--u)) calc(.8*var(--u))}
+.fc .d:first-child{border-top-color:var(--acc)}
+.fc .n{font-size:calc(1.3*var(--u));color:var(--grey);display:block}
+.fc .t{font-size:calc(1.9*var(--u));color:var(--white);display:block}
+.fc .t small{color:var(--grey);font-size:.7em}
+.fc .c{font-size:calc(1.2*var(--u));color:var(--steel);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fc .p{font-size:calc(1.2*var(--u));color:var(--acc);display:block}
+
+/* center: unit link brackets + mission strip */
+#link{position:absolute;pointer-events:none;width:calc(16*var(--u));height:calc(16*var(--u));transform:translate(-50%,-50%)}
+#link svg{width:100%;height:100%;overflow:visible}
+#link .spin{transform-origin:50% 50%;animation:spin 14s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#link .lab{position:absolute;left:100%;top:8%;margin-left:calc(.8*var(--u));white-space:nowrap;font-size:calc(1.35*var(--u));color:var(--acc);
+  border-left:2px solid var(--acc);padding-left:calc(.6*var(--u));line-height:1.25;text-shadow:0 0 4px #000}
+#link .lab span{color:var(--steel);display:block}
+.mission{position:absolute;left:50%;bottom:calc(2*var(--u));transform:translateX(-50%);display:flex;align-items:center;gap:calc(1.2*var(--u));
+  background:var(--panel);border:1px solid var(--accd);padding:calc(.5*var(--u)) calc(1.6*var(--u)) calc(.5*var(--u)) calc(.5*var(--u));
+  max-width:calc(80*var(--u));clip-path:polygon(calc(1.2*var(--u)) 0,calc(100% - 1.2*var(--u)) 0,100% 50%,calc(100% - 1.2*var(--u)) 100%,calc(1.2*var(--u)) 100%,0 50%)}
+.mission .tag{background:var(--acc);color:#000;font-weight:700;font-size:calc(1.5*var(--u));padding:calc(.3*var(--u)) calc(1.4*var(--u));white-space:nowrap;
+  clip-path:polygon(calc(.8*var(--u)) 0,100% 0,calc(100% - .8*var(--u)) 100%,0 100%)}
+.mission.idle .tag{background:var(--grey)}
+.mission b{color:var(--white);font-size:calc(2.1*var(--u));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mission .num{color:var(--acc);font-size:calc(1.9*var(--u));white-space:nowrap}
+.mission .last{color:var(--grey);font-size:calc(1.5*var(--u));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* warning banner (hardware) */
+.warnb{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);display:none;pointer-events:none;text-align:center;z-index:60;
+  background:rgba(0,0,0,.8);padding:calc(1*var(--u)) calc(5*var(--u));animation:blink 1.1s steps(1) infinite;
+  border-top:calc(.8*var(--u)) solid transparent;border-bottom:calc(.8*var(--u)) solid transparent;
+  border-image:repeating-linear-gradient(-45deg,#ff1f1f 0 calc(1.2*var(--u)),#000 calc(1.2*var(--u)) calc(2.4*var(--u))) 8}
+.warnb .h{font-size:calc(8*var(--u));font-weight:700;color:#ff1f1f;letter-spacing:.3em;line-height:1}
+.warnb .s{font-size:calc(2.2*var(--u));color:var(--white);letter-spacing:.2em}
+body.hwred .warnb{display:block}
+#dim{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity 90s ease;z-index:50}
+body.night #dim{opacity:var(--dim-level,.7)}
+body.night.red #dim{opacity:0;transition:opacity 2s ease}
+.sim{position:absolute;right:calc(2*var(--u));bottom:calc(.3*var(--u));font-size:calc(1.2*var(--u));color:var(--warn);display:none;z-index:70}
+body.simulated .sim{display:block}
+body.demo .sim{display:none}
+
+/* 32:9 super-ultrawide (the 49"): squad scene, all panels together on the right */
+body.uw{--col:calc(44*var(--u))}
+body.uw .colm{bottom:calc(8*var(--u))}
+body.uw .colm.r{right:calc(2*var(--u))}
+body.uw .colm.l{left:auto;right:calc(3.5*var(--u) + var(--col))}
+body.uw .mission{left:auto;right:calc(2*var(--u));transform:none;bottom:calc(2*var(--u));width:calc(2*var(--col) + 1.5*var(--u));max-width:none}
+</style>
+</head>
+<body>
+<img id="bg" alt="">
+<img id="fire" alt="">
+<canvas id="fx"></canvas>
+<div id="vig"></div>
+<div class="scanl"></div>
+<div class="sweep"></div>
+
+<div class="hud">
+  <div class="topbar l">
+    <div class="chev"><i></i><i></i><i></i></div>
+    <div><div class="brand">MECH<b>·</b>CONSOLE</div><div class="sub">Unit 750 · Combat systems online</div></div>
+  </div>
+  <div class="topbar r">
+    <div class="status"><span class="dot"></span><span class="k">Status</span><span class="v" id="status">All systems nominal</span></div>
+  </div>
+
+  <!-- left column -->
+  <div class="colm l">
+    <section class="panel">
+      <div class="ph"><span class="t">Reactor</span><span class="c mono" id="rc">RX-750</span></div>
+      <div class="reactor">
+        <div class="ring"><canvas id="ring" width="300" height="300"></canvas>
+          <div class="in"><span class="v num" id="cpuLoad">--</span><span class="k">Output %</span></div></div>
+        <div class="ros">
+          <div class="ro"><span class="k">Core temp</span><span class="v num" id="cpuTemp">--</span></div>
+          <div class="ro"><span class="k">Cycle rate</span><span class="v num" id="cpuMhz">--</span></div>
+          <div class="ro"><span class="k">Memory core</span><span class="v num" id="memPct">--</span></div>
+          <div class="ro"><span class="k">Cores online</span><span class="v num" id="cores">--</span></div>
+        </div>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="ph"><span class="t">Armament</span><span class="c mono">GPU · RX 6750</span></div>
+      <div class="bars" id="gpuBars"></div>
+    </section>
+    <section class="panel grow">
+      <div class="ph"><span class="t">Power Grid</span><span class="c mono" id="pRate"></span></div>
+      <div class="boxes">
+        <div class="box"><span class="n">Draw</span><span class="t num" id="pW">--</span><span class="s" id="pWs">Estimated</span></div>
+        <div class="box"><span class="n">Per hour</span><span class="t num" id="pH">--</span><span class="s">Now</span></div>
+        <div class="box"><span class="n">Today</span><span class="t num" id="pD">--</span><span class="s">So far</span></div>
+        <div class="box"><span class="n">Month</span><span class="t num" id="pM">--</span><span class="s" id="pMs"></span></div>
+      </div>
+      <div class="chart"><canvas id="chart"></canvas>
+        <div class="key"><span style="--k:var(--acc)">Reactor</span><span style="--k:var(--steel)">Armament</span></div></div>
+    </section>
+  </div>
+
+  <!-- right column -->
+  <div class="colm r">
+    <section class="panel">
+      <div class="ph"><span class="t">Mission Clock</span><span class="c mono" id="mdate"></span></div>
+      <div class="clockrow"><div class="clock num" id="clock">--:--<span class="s">:--</span></div><div class="date" id="date"></div></div>
+      <div class="kvs">
+        <div class="kv"><span class="k">Systems online</span><span class="v num" id="uptime">--</span></div>
+        <div class="kv"><span class="k">Combat status</span><span class="v" id="cond">Nominal</span></div>
+        <div class="kv"><span class="k">Comms down</span><span class="v num" id="rx">--</span></div>
+        <div class="kv"><span class="k">Comms up</span><span class="v num" id="tx">--</span></div>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="ph"><span class="t">Environment</span><span class="c mono" id="wxPlace">Scanning</span></div>
+      <div class="env">
+        <div class="wxnow">
+          <div class="wxtop"><span class="wxt num" id="wxTemp">--°</span>
+            <span class="wxc"><b id="wxCond">Scanning</b><span id="wxFeel" class="num"></span></span></div>
+          <div class="kv"><span class="k">Wind</span><span class="v num" id="wxWind">--</span></div>
+          <div class="kv"><span class="k">Humidity</span><span class="v num" id="wxHum">--</span></div>
+        </div>
+        <div class="ride" id="ride"><span class="k">Ride status</span><span class="go" id="rideGo">--</span><span class="why" id="rideWhy">Awaiting sensors</span></div>
+      </div>
+      <div class="fc" id="fc"></div>
+    </section>
+    <section class="panel grow">
+      <div class="ph"><span class="t">Munitions Bays</span><span class="c mono">Drives</span></div>
+      <div class="bars" id="drives"></div>
+      <div class="ph" style="margin-top:calc(1.1*var(--u))"><span class="t">Hangar</span><span class="c mono">Maintenance</span></div>
+      <div class="boxes three">
+        <div class="box"><span class="n">System image</span><span class="t" id="mOS">--</span><span class="s num" id="mVer"></span></div>
+        <div class="box"><span class="n">App updates</span><span class="t" id="mApps">--</span><span class="s">Flatpak</span></div>
+        <div class="box"><span class="n">Bay alerts</span><span class="t" id="mDrives">--</span><span class="s">Drives over 90%</span></div>
+      </div>
+    </section>
+  </div>
+
+  <div id="link"><svg viewBox="-50 -50 100 100">
+      <g fill="none" stroke="currentColor" stroke-width="1.6" style="color:var(--acc)">
+        <path d="M-46 -30 V-46 H-30 M30 -46 H46 V-30 M46 30 V46 H30 M-30 46 H-46 V30"/>
+        <g class="spin"><circle r="34" stroke-dasharray="6 9" stroke-width="1" opacity=".7"/></g>
+        <path d="M-12 0 H-4 M4 0 H12 M0 -12 V-4 M0 4 V12" stroke-width="1" opacity=".8"/>
+      </g></svg>
+    <div class="lab">Unit 750 · linked<span class="mono" id="linkSub">Sync 100%</span></div>
+  </div>
+
+  <div class="mission idle" id="mission"><span class="tag" id="mTag">Standby</span><b id="mName">Awaiting orders</b><span class="num" id="mTime"></span><span class="last" id="mLast"></span></div>
+</div>
+<div class="warnb"><div class="h">Warning</div><div class="s" id="warnSub">Reactor overheat</div></div>
+<div id="dim"></div>
+<div class="sim">Sensor feed offline · simulation</div>
+
+<script>
+// ---------- settings (from config.json via the helper; these are fallbacks) ----------
+let ALERT = { cpuTemp: 85, gpuTemp: 88, gpuHotspot: 100 };
+let RIDE = { enabled: true, noGoBelow: 32, cautionBelow: 40, maxWind: 25, maxGust: 35, maxPrecip: 40 };
+let NIGHT = { enabled: true, start: 23, end: 7, dim: 0.7 };
+let METRIC = false, CURRENCY = '$', PLACE = '';
+const DRIVE_ALERT = 0.90, SEGMENTS = 24, FPS = 30;
+// Scenes: where the lights are in each picture (pixels). 16:9 screens get the mech on its own,
+// 32:9 super-ultrawides get the squad scene. Glows: [x, y, size, colour].
+const ARTS = {
+  wide: { bg: 'img/bg.jpg', fire: 'img/fire.jpg', w: 1920, h: 1080, link: [886, 150], gs: 1,
+          eyes: [[863, 122], [907, 120]], chest: [895, 243], cores: [] },
+  uw:   { bg: 'img/bg-ultrawide.jpg', fire: 'img/fire-ultrawide.jpg', w: 5120, h: 1440, link: [1530, 154], gs: 1.5,
+          eyes: [[1496, 112], [1562, 109]], chest: [1544, 294], cores: [[2569, 611, 150, 'blue']] },
+};
+let ART = ARTS.wide, artName = '';
+
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const GB = 1024 ** 3;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pad = n => String(n).padStart(2, '0');
+
+// ---------- bars ----------
+function makeRow(parent, label) {
+  const row = document.createElement('div');
+  row.className = 'row';
+  row.innerHTML = `<div class="lb">${label}</div><div class="track"></div><div class="val num">--</div>`;
+  const track = row.children[1];
+  for (let i = 0; i < SEGMENTS; i++) track.appendChild(document.createElement('b'));
+  parent.appendChild(row);
+  const segs = [...track.children];
+  return {
+    set(frac, text, warnAt = 0.8, hotAt = 0.92) {
+      frac = Math.max(0, Math.min(1, frac || 0));
+      const n = Math.round(frac * SEGMENTS), cls = frac >= hotAt ? 'hot' : frac >= warnAt ? 'warn' : 'on';
+      segs.forEach((b, i) => { const c = i < n ? cls : ''; if (b.className !== c) b.className = c; });
+      row.children[2].innerHTML = text;
+    }
+  };
+}
+const gb = $('gpuBars');
+const bars = {
+  gpu: makeRow(gb, 'Weapon load'), gtemp: makeRow(gb, 'Barrel temp'), hot: makeRow(gb, 'Hotspot'),
+  vram: makeRow(gb, 'Targeting mem'), watt: makeRow(gb, 'Cannon draw'),
+};
+const driveRows = {};
+
+// ---------- reactor ring ----------
+const ring = $('ring'), rx2 = ring.getContext('2d');
+function drawRing(load) {
+  const W = ring.width, c = W / 2, r = W * 0.42, f = Math.max(0, Math.min(1, load / 100));
+  rx2.clearRect(0, 0, W, W);
+  rx2.lineCap = 'butt';
+  rx2.lineWidth = W * 0.07; rx2.strokeStyle = '#26282d';
+  rx2.beginPath(); rx2.arc(c, c, r, Math.PI * 0.75, Math.PI * 2.25); rx2.stroke();
+  rx2.strokeStyle = f > 0.92 ? '#ff2d2d' : f > 0.8 ? '#ffb000' : css('--acc');
+  rx2.beginPath(); rx2.arc(c, c, r, Math.PI * 0.75, Math.PI * (0.75 + 1.5 * f)); rx2.stroke();
+  rx2.lineWidth = W * 0.012; rx2.strokeStyle = 'rgba(207,211,218,.5)';
+  for (let i = 0; i <= 10; i++) {
+    const a = Math.PI * (0.75 + 1.5 * i / 10);
+    rx2.beginPath(); rx2.moveTo(c + Math.cos(a) * r * 0.78, c + Math.sin(a) * r * 0.78);
+    rx2.lineTo(c + Math.cos(a) * r * 0.86, c + Math.sin(a) * r * 0.86); rx2.stroke();
+  }
+}
+
+// ---------- history chart ----------
+const hist = { cpu: [], gpu: [] };
+const chart = $('chart'), cx = chart.getContext('2d');
+function css(v) { return getComputedStyle(document.body).getPropertyValue(v).trim(); }
+function drawChart() {
+  const r = chart.getBoundingClientRect(); if (!r.width) return;
+  const W = Math.round(r.width), H = Math.round(r.height);
+  if (chart.width !== W || chart.height !== H) { chart.width = W; chart.height = H; }
+  const N = 180;
+  cx.clearRect(0, 0, W, H);
+  cx.strokeStyle = '#26282d'; cx.lineWidth = 1;
+  for (let i = 1; i < 4; i++) { cx.beginPath(); cx.moveTo(0, H * i / 4); cx.lineTo(W, H * i / 4); cx.stroke(); }
+  [['gpu', css('--steel')], ['cpu', css('--acc')]].forEach(([k, col]) => {
+    const a = hist[k]; if (a.length < 2) return;
+    cx.strokeStyle = col; cx.lineWidth = Math.max(2, H / 70); cx.beginPath();
+    a.forEach((v, i) => { const x = W - (a.length - 1 - i) * (W / (N - 1)), y = H - 3 - (v / 100) * (H - 8); i ? cx.lineTo(x, y) : cx.moveTo(x, y); });
+    cx.stroke();
+  });
+}
+
+// ---------- formatting ----------
+function fmtRate(b) { return b > 1e6 ? (b / 1e6).toFixed(1) + '<small> MB/s</small>' : (b / 1e3).toFixed(0) + '<small> KB/s</small>'; }
+function fmtSize(b) { return b >= 1e12 ? (b / 1e12).toFixed(2) + ' TB' : (b / 1e9).toFixed(0) + ' GB'; }
+const money = v => v == null ? '--' : (CURRENCY === '$' && v < 1 ? (v * 100).toFixed(v < 0.1 ? 1 : 0) + '¢' : CURRENCY + v.toFixed(v < 1 ? 3 : 2));
+function fmtUp(s) { const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return (d ? d + 'd ' : '') + pad(h) + 'h ' + pad(m) + 'm'; }
+function tick() {
+  const t = new Date();
+  $('clock').innerHTML = `${pad(t.getHours())}:${pad(t.getMinutes())}<span class="s">:${pad(t.getSeconds())}</span>`;
+  $('date').innerHTML = t.toLocaleDateString(undefined, { weekday: 'long' }) + '<br>' + t.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
+  const doy = Math.floor((t - new Date(t.getFullYear(), 0, 0)) / 864e5);
+  $('mdate').textContent = `Day ${String(doy).padStart(3, '0')} · ${t.getFullYear()}`;
+}
+
+// ---------- simulated feed (used when the helper isn't running) ----------
+let simT = 0;
+function simulate() {
+  simT += 1;
+  const load = 30 + 25 * Math.sin(simT / 9) + rnd(-6, 6);
+  return {
+    cpu: { load, temp: 52 + load / 4, mhz: 3400 + load * 10, cores: 16 },
+    gpu: { load: 45 + 35 * Math.sin(simT / 13) + rnd(-5, 5), temp: 61, hotspot: 74, watts: 140, vram_used: 6.2 * GB, vram_total: 12 * GB },
+    mem: { used: 14.5 * GB, total: 32 * GB },
+    drives: [{ label: 'SYSTEM', used: 310e9, total: 1000e9 }, { label: 'LINUXGAMES', used: 610e9, total: 1000e9 },
+      { label: 'STORAGE', used: 260e9, total: 500e9 }, { label: 'OFFLINEGAMES', used: 420e9, total: 1000e9 },
+      { label: 'EMULATION', used: 150e9, total: 224e9 }, { label: 'SCRATCH', used: 30e9, total: 224e9 }],
+    net: { rx: rnd(2e4, 4e6), tx: rnd(5e3, 3e5) },
+    uptime: 3600 * 5 + simT,
+    power: { watts: Math.round(260 + load * 1.6), rate: 0.24, hour: (260 + load * 1.6) / 1000 * 0.24, today: 0.83, month: 7.42, monitors: 95 },
+  };
+}
+
+// ---------- apply readings ----------
+let lastStats = null, cpuLoad = 0, gpuHeat = 0.5;
+function apply(d) {
+  const c = d.cpu || {}, g = d.gpu || {}, m = d.mem || {};
+  cpuLoad = c.load || 0;
+  $('cpuLoad').textContent = Math.round(cpuLoad);
+  drawRing(cpuLoad);
+  $('cpuTemp').innerHTML = c.temp != null ? `${Math.round(c.temp)}<small>°C</small>` : '--';
+  $('cpuMhz').innerHTML = c.mhz ? `${Math.round(c.mhz)}<small> MHz</small>` : '--';
+  const memFrac = m.total ? m.used / m.total : 0;
+  $('memPct').innerHTML = m.total ? `${(m.used / GB).toFixed(1)}<small>/${Math.round(m.total / GB)} GB</small>` : '--';
+  $('cores').textContent = c.cores || '--';
+
+  bars.gpu.set((g.load || 0) / 100, `${Math.round(g.load || 0)}<small>%</small>`);
+  bars.gtemp.set((g.temp || 0) / 100, g.temp != null ? `${Math.round(g.temp)}<small>°C</small>` : '--', 0.75, 0.88);
+  bars.hot.set((g.hotspot || 0) / 110, g.hotspot != null ? `${Math.round(g.hotspot)}<small>°C</small>` : '--', 0.8, 0.9);
+  bars.vram.set(g.vram_total ? g.vram_used / g.vram_total : 0, g.vram_total ? `${(g.vram_used / GB).toFixed(1)}<small>/${Math.round(g.vram_total / GB)} GB</small>` : '--');
+  bars.watt.set((g.watts || 0) / 250, g.watts != null ? `${Math.round(g.watts)}<small> W</small>` : '--', 0.85, 0.95);
+  // fire burns hotter with the GPU: 40°C = calm, 85°C = roaring
+  gpuHeat = g.temp != null ? Math.max(0, Math.min(1, (g.temp - 40) / 45)) : 0.5;
+
+  (d.drives || []).forEach(dr => {
+    if (!driveRows[dr.label]) driveRows[dr.label] = makeRow($('drives'), dr.label);
+    const f = dr.total ? dr.used / dr.total : 0;
+    driveRows[dr.label].set(f, `${Math.round(f * 100)}<small>% · ${fmtSize(dr.total)}</small>`, 0.85, 0.94);
+  });
+
+  $('uptime').textContent = fmtUp(d.uptime || 0);
+  $('rx').innerHTML = fmtRate(d.net?.rx || 0);
+  $('tx').innerHTML = fmtRate(d.net?.tx || 0);
+  $('linkSub').textContent = `Reactor ${Math.round(cpuLoad)}% · Mem ${Math.round(memFrac * 100)}%`;
+
+  hist.cpu.push(c.load || 0); hist.gpu.push(g.load || 0);
+  if (hist.cpu.length > 180) { hist.cpu.shift(); hist.gpu.shift(); }
+  drawChart();
+
+  const pw = d.power;
+  if (pw) {
+    $('pW').innerHTML = `${pw.watts}<small> W</small>`;
+    $('pWs').textContent = pw.monitors ? 'Incl. monitors' : 'Estimated';
+    $('pH').textContent = money(pw.hour);
+    $('pRate').textContent = CURRENCY === '$' ? `@ ${(pw.rate * 100).toFixed(0)}¢ / kWh` : `@ ${CURRENCY}${pw.rate} / kWh`;
+    $('pD').textContent = money(pw.today);
+    $('pM').textContent = money(pw.month);
+    $('pMs').textContent = new Date().toLocaleDateString(undefined, { month: 'long' });
+  }
+  lastStats = d;
+  updateCondition();
+  updateDriveAlerts(d.drives || []);
+}
+
+// ---------- alert condition (hardware + weather) ----------
+let wxAlerts = [];
+function fmtUntil(iso) {
+  if (!iso) return '';
+  return ' until ' + new Date(iso).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+}
+function updateCondition() {
+  const c = lastStats?.cpu || {}, g = lastStats?.gpu || {};
+  const hw = [];
+  if (c.temp >= ALERT.cpuTemp) hw.push('Reactor overheat');
+  if (g.temp >= ALERT.gpuTemp) hw.push('Armament overheating');
+  if (g.hotspot >= ALERT.gpuHotspot) hw.push('Armament hotspot critical');
+  if (params.get('redalert')) hw.push('Drill · all units to combat stations');
+  const real = wxAlerts.filter(a => !/test/i.test(a.event) && !(a.expires && new Date(a.expires) < new Date()));
+  const wxRed = real.filter(a => /warning/i.test(a.event) || /extreme|severe/i.test(a.severity));
+  const wxYel = real.filter(a => !wxRed.includes(a));
+  let level = 'green', msg = 'All systems nominal', cond = 'Nominal';
+  if (hw.length) { level = 'red'; msg = 'Warning · ' + hw[0]; cond = 'Warning'; }
+  else if (wxRed.length) { level = 'red'; msg = 'Warning · ' + wxRed[0].event + fmtUntil(wxRed[0].expires); cond = 'Warning'; }
+  else if (wxYel.length) { level = 'yellow'; msg = 'Caution · ' + wxYel[0].event + fmtUntil(wxYel[0].expires); cond = 'Caution'; }
+  document.body.classList.toggle('red', level === 'red');
+  document.body.classList.toggle('yellow', level === 'yellow');
+  document.body.classList.toggle('hwred', hw.length > 0);
+  if (hw.length) $('warnSub').textContent = hw[0];
+  $('status').textContent = msg;
+  $('cond').textContent = cond;
+  updateRide();
+  drawChart();
+}
+
+// ---------- ride status (Harley riding conditions) ----------
+let lastWx = null;
+const WET = [51,53,55,56,57,61,63,65,66,67,71,73,75,77,80,81,82,85,86,95,96,99];
+const SNOW = [71,73,75,77,85,86];
+function updateRide() {
+  const el = $('ride');
+  if (!RIDE.enabled) { el.style.display = 'none'; return; }
+  const c = lastWx?.data?.current, dl = lastWx?.data?.daily;
+  if (!c) return;
+  const no = [], caution = [];
+  if (document.body.classList.contains('red') && !document.body.classList.contains('hwred')) no.push('Weather warning');
+  const freezing = METRIC ? 0 : 32;
+  if (c.temperature_2m < RIDE.noGoBelow) no.push(`${RIDE.noGoBelow === freezing ? 'Below freezing' : 'Too cold'} · ${Math.round(c.temperature_2m)}°`);
+  else if (c.temperature_2m < RIDE.cautionBelow) caution.push(`Possible ice · ${Math.round(c.temperature_2m)}°`);
+  if (WET.includes(c.weather_code)) no.push(WMO[c.weather_code] || 'Precipitation');
+  if (c.wind_gusts_10m > RIDE.maxGust || c.wind_speed_10m > RIDE.maxWind) no.push(`Wind ${Math.round(c.wind_speed_10m)} · gusts ${Math.round(c.wind_gusts_10m || 0)}`);
+  const pp = dl?.precipitation_probability_max?.[0] ?? 0;
+  if (pp > RIDE.maxPrecip) caution.push(`${pp}% chance of rain`);
+  if (c.is_day === 0) caution.push('After dark');
+  let cls = 'ok', go = 'GO', why = `${Math.round(c.temperature_2m)}° · ${WMO[c.weather_code] || ''}`;
+  if (no.length) { cls = 'no'; go = 'NO GO'; why = no.slice(0, 2).join(' · '); }
+  else if (caution.length) { cls = 'caution'; go = 'CAUTION'; why = caution.slice(0, 2).join(' · '); }
+  el.className = 'ride ' + cls; $('rideGo').textContent = go; $('rideWhy').textContent = why;
+}
+
+// ---------- hangar maintenance ----------
+function updateDriveAlerts(drives) {
+  const full = drives.filter(d => d.total && d.used / d.total >= DRIVE_ALERT);
+  const t = $('mDrives');
+  if (full.length) { t.textContent = full.map(d => `${d.label} ${Math.round(d.used / d.total * 100)}%`).join(' · '); t.className = 't warn'; }
+  else { t.textContent = 'All clear'; t.className = 't'; }
+}
+function applyMaint(m) {
+  const os = $('mOS'), apps = $('mApps');
+  if (m.os === 'staged') { os.textContent = 'Reboot to update'; os.className = 't warn'; }
+  else if (m.os === 'current') { os.textContent = 'Up to date'; os.className = 't'; }
+  else if (m.os === 'untracked') { os.textContent = 'Not tracked'; os.className = 't'; }
+  else { os.textContent = '--'; os.className = 't'; }
+  $('mVer').textContent = m.os_version ? 'Ver ' + m.os_version : '';
+  if (m.apps == null) { apps.textContent = '--'; apps.className = 't'; }
+  else if (m.apps > 0) { apps.textContent = `${m.apps} pending`; apps.className = 't warn'; }
+  else { apps.textContent = 'Up to date'; apps.className = 't'; }
+}
+async function pollMaint() {
+  let m = null;
+  if (!params.get('sim')) { try { m = await (await fetch('maint.json', { cache: 'no-store' })).json(); } catch (e) {} }
+  if (!m && document.body.classList.contains('simulated')) m = { os: 'current', os_version: '43.20261205', apps: 3 };
+  if (m) applyMaint(m);
+}
+
+// ---------- weather alerts ----------
+async function pollAlerts() {
+  let a = null;
+  if (!params.get('sim')) { try { a = await (await fetch('alerts.json', { cache: 'no-store' })).json(); } catch (e) {} }
+  if (params.get('alert') === 'yellow') a = { items: [{ event: 'Wind Advisory', severity: 'Moderate', expires: new Date(Date.now() + 9 * 3600e3).toISOString() }] };
+  if (params.get('alert') === 'red') a = { items: [{ event: 'High Wind Warning', severity: 'Severe', expires: new Date(Date.now() + 20 * 3600e3).toISOString() }] };
+  wxAlerts = (a && a.items) || [];
+  updateCondition();
+}
+
+// ---------- active mission (running game) ----------
+function fmtDur(s) { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}:${pad(m)}:${pad(x)}` : `${m}:${pad(x)}`; }
+function fmtShort(s) { const h = Math.floor(s / 3600), m = Math.round(s % 3600 / 60); return h ? `${h}h ${pad(m)}m` : `${m}m`; }
+let gameState = null, gameOffset = 0;
+async function pollGame() {
+  let g = null;
+  if (!params.get('sim')) { try { g = await (await fetch('game.json', { cache: 'no-store' })).json(); } catch (e) {} }
+  if (!g && document.body.classList.contains('simulated')) {
+    const now = Date.now() / 1000;
+    g = params.get('game') === '0' ? { name: null, last: { name: 'Elite Dangerous', seconds: 7860, cost: 0.31 }, now }
+                                   : { name: 'Elite Dangerous', since: now - 5025, last: null, cost: 0.24, now };
+  }
+  if (g) { gameState = g; gameOffset = Date.now() / 1000 - g.now; showGame(); }
+}
+function showGame() {
+  const g = gameState; if (!g) return;
+  const box = $('mission');
+  if (g.name) {
+    box.classList.remove('idle');
+    $('mTag').textContent = 'Active mission';
+    $('mName').textContent = g.name;
+    $('mTime').textContent = fmtDur(Date.now() / 1000 - gameOffset - g.since) + (g.cost != null ? ' · ' + money(g.cost) : '');
+    $('mLast').textContent = '';
+  } else {
+    box.classList.add('idle');
+    $('mTag').textContent = 'Standby';
+    $('mName').textContent = g.last ? 'Last mission' : 'Awaiting orders';
+    $('mTime').textContent = '';
+    $('mLast').textContent = g.last ? `${g.last.name} · ${fmtShort(g.last.seconds)}${g.last.cost != null ? ' · ' + money(g.last.cost) : ''}` : '';
+  }
+}
+
+let fails = 0;
+async function poll() {
+  if (document.hidden) return;
+  let d = null;
+  if (!params.get('sim')) {
+    try { d = await (await fetch('stats.json', { cache: 'no-store' })).json(); if (!d || !d.cpu) d = null; } catch (e) { d = null; }
+  }
+  if (d) { fails = 0; document.body.classList.remove('simulated'); }
+  else if (++fails >= 2 || params.get('sim')) { d = simulate(); document.body.classList.add('simulated'); }
+  if (d) apply(d);
+}
+
+// ---------- weather ----------
+const WMO = {0:'Clear',1:'Mostly clear',2:'Partly cloudy',3:'Overcast',45:'Fog',48:'Freezing fog',
+  51:'Light drizzle',53:'Drizzle',55:'Heavy drizzle',56:'Freezing drizzle',57:'Freezing drizzle',
+  61:'Light rain',63:'Rain',65:'Heavy rain',66:'Freezing rain',67:'Freezing rain',
+  71:'Light snow',73:'Snow',75:'Heavy snow',77:'Snow grains',80:'Rain showers',81:'Rain showers',82:'Heavy showers',
+  85:'Snow showers',86:'Heavy snow showers',95:'Thunderstorm',96:'Storm · hail',99:'Storm · hail'};
+const compass = d => ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(d / 22.5) % 16];
+function simWeather() {
+  const t = new Date(), days = [0,1,2,3].map(i => { const d = new Date(t); d.setDate(t.getDate() + i); return d.toISOString().slice(0,10); });
+  const code = { rain: 63, snow: 73 }[params.get('wx')] ?? 2;
+  return { place: PLACE || 'ERIE', data: {
+    current: { temperature_2m: code === 73 ? 28 : 58, apparent_temperature: 55, relative_humidity_2m: 72, weather_code: code, wind_speed_10m: 11, wind_direction_10m: 260, wind_gusts_10m: 19, is_day: 1 },
+    daily: { time: days, weather_code: [code, 3, 61, 1], temperature_2m_max: [61, 59, 56, 62], temperature_2m_min: [49, 50, 48, 47], precipitation_probability_max: [10, 20, 70, 5] } } };
+}
+function applyWeather(w) {
+  const d = w && w.data; if (!d || !d.current) return;
+  lastWx = w;
+  const c = d.current, dl = d.daily;
+  $('wxPlace').textContent = 'Sector · ' + (w.place || '');
+  $('wxTemp').textContent = Math.round(c.temperature_2m) + '°';
+  $('wxCond').textContent = WMO[c.weather_code] || 'Unknown';
+  $('wxFeel').textContent = 'Feels like ' + Math.round(c.apparent_temperature) + '°';
+  $('wxWind').innerHTML = `${compass(c.wind_direction_10m)} ${Math.round(c.wind_speed_10m)}<small> ${METRIC ? 'km/h' : 'mph'}</small>` +
+    (c.wind_gusts_10m ? ` <small>· gusts ${Math.round(c.wind_gusts_10m)}</small>` : '');
+  $('wxHum').innerHTML = `${Math.round(c.relative_humidity_2m)}<small>%</small>`;
+  if (dl && dl.time) {
+    $('fc').innerHTML = dl.time.slice(0, 4).map((day, i) => {
+      const name = i === 0 ? 'Today' : new Date(day + 'T12:00').toLocaleDateString(undefined, { weekday: 'short' });
+      return `<div class="d"><span class="n">${name}</span><span class="t num">${Math.round(dl.temperature_2m_max[i])}°<small> / ${Math.round(dl.temperature_2m_min[i])}°</small></span>` +
+        `<span class="c">${WMO[dl.weather_code[i]] || ''}</span><span class="p num">Precip ${dl.precipitation_probability_max[i] ?? 0}%</span></div>`;
+    }).join('');
+  }
+  // rain or snow falls over the scene when it's coming down outside
+  const code = c.weather_code;
+  fx.precip = WET.includes(code) ? (SNOW.includes(code) ? 'snow' : 'rain') : null;
+  fx.precipAmt = [55, 63, 65, 67, 75, 82, 86, 95, 96, 99].includes(code) ? 1 : 0.55;
+  updateRide();
+}
+async function pollWeather() {
+  let w = null;
+  if (!params.get('sim')) { try { w = await (await fetch('weather.json', { cache: 'no-store' })).json(); } catch (e) { w = null; } }
+  if (!w || !w.data) { if (params.get('sim') || document.body.classList.contains('simulated')) w = simWeather(); }
+  if (w) applyWeather(w);
+}
+
+// ---------- night watch ----------
+function nightWatch() {
+  const h = new Date().getHours();
+  if (!NIGHT.enabled && !params.get('night')) { document.body.classList.remove('night'); return; }
+  const night = NIGHT.start > NIGHT.end ? (h >= NIGHT.start || h < NIGHT.end) : (h >= NIGHT.start && h < NIGHT.end);
+  document.body.style.setProperty('--dim-level', NIGHT.dim);
+  document.body.classList.toggle('night', night || !!params.get('night'));
+}
+
+// ---------- scene effects (embers, smoke, rain, mech lights, fire flicker) ----------
+// Everything is drawn from a few small sprites made once at start, into one canvas,
+// at most 30 times a second, and nothing is created per frame - so memory stays flat.
+const fxc = $('fx'), g2 = fxc.getContext('2d'), fireImg = $('fire');
+const fx = { precip: null, precipAmt: 0.6 };
+let map = { k: 1, ox: 0, oy: 0 }, Wd = 0, Hd = 0;
+function sprite(size, stops) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  stops.forEach(([o, col]) => gr.addColorStop(o, col)); g.fillStyle = gr; g.fillRect(0, 0, size, size); return c;
+}
+const SPR = {
+  glow: sprite(128, [[0, 'rgba(255,60,40,1)'], [0.25, 'rgba(255,30,20,.55)'], [1, 'rgba(255,0,0,0)']]),
+  blue: sprite(128, [[0, 'rgba(120,220,255,1)'], [0.25, 'rgba(40,160,255,.55)'], [1, 'rgba(0,120,255,0)']]),
+  ember: sprite(32, [[0, 'rgba(255,230,160,1)'], [0.3, 'rgba(255,140,40,.8)'], [1, 'rgba(255,60,0,0)']]),
+  smoke: sprite(256, [[0, 'rgba(40,36,36,.55)'], [0.6, 'rgba(30,28,28,.25)'], [1, 'rgba(20,20,20,0)']]),
+  flake: sprite(16, [[0, 'rgba(255,255,255,.95)'], [1, 'rgba(255,255,255,0)']]),
+};
+function pickArt() {
+  const name = innerWidth / innerHeight > 2.6 ? 'uw' : 'wide';
+  if (name === artName) return;
+  artName = name; ART = ARTS[name];
+  document.body.classList.toggle('uw', name === 'uw');
+  $('bg').src = ART.bg; fireImg.src = ART.fire;
+  if (typeof EMBERS !== 'undefined') EMBERS.forEach(e => { spawn(e); e.life = rnd(0, e.max); });
+}
+function resize() {
+  pickArt();
+  Wd = fxc.width = Math.round(innerWidth * Math.min(1, devicePixelRatio || 1));
+  Hd = fxc.height = Math.round(innerHeight * Math.min(1, devicePixelRatio || 1));
+  const k = Math.max(Wd / ART.w, Hd / ART.h);
+  map = { k, ox: (Wd - ART.w * k) / 2, oy: (Hd - ART.h * k) / 2 };
+  const s = innerWidth / Wd, [lx, ly] = ART.link;
+  const L = $('link'); L.style.left = ((map.ox + lx * k) * s) + 'px'; L.style.top = ((map.oy + ly * k) * s) + 'px';
+  drawChart();
+}
+const P = (x, y) => [map.ox + x * map.k, map.oy + y * map.k];
+
+const EMBERS = Array.from({ length: 170 }, () => ({ x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 1, s: 1 }));
+const SMOKE = Array.from({ length: 7 }, (_, i) => ({ x: rnd(-0.2, 1), y: rnd(0.35, 0.8), s: rnd(0.35, 0.6), v: rnd(0.004, 0.012), a: rnd(0.25, 0.5) }));
+const DROPS = Array.from({ length: 260 }, () => ({ x: Math.random(), y: Math.random(), v: rnd(0.8, 1.3), s: rnd(0.6, 1.2) }));
+function spawn(e) {
+  e.x = Math.random() * ART.w; e.y = rnd(ART.h * 0.72, ART.h * 1.02);
+  e.vx = rnd(-12, 22); e.vy = -rnd(35, 110); e.life = 0; e.max = rnd(2.5, 6); e.s = rnd(0.5, 1.4);
+}
+EMBERS.forEach(e => { spawn(e); e.life = rnd(0, e.max); });
+
+let last = 0, tSec = 0, flick = 0.6;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (document.hidden) { last = now; return; }
+  if (now - last < 1000 / FPS - 2) return;
+  const dt = Math.min(0.1, (now - last) / 1000 || 0); last = now; tSec += dt;
+  g2.clearRect(0, 0, Wd, Hd);
+  const k = map.k;
+
+  // smoke drifting across the city
+  g2.globalCompositeOperation = 'source-over';
+  for (const s of SMOKE) {
+    s.x += s.v * dt; if (s.x > 1.25) { s.x = -0.35; s.y = rnd(0.35, 0.8); }
+    const size = s.s * Hd * 1.4;
+    g2.globalAlpha = s.a; g2.drawImage(SPR.smoke, s.x * Wd - size / 2, s.y * Hd - size / 2, size * 1.6, size);
+  }
+
+  // fire flicker - hotter GPU = brighter, livelier fire
+  const target = 0.45 + gpuHeat * 0.45 + (Math.random() - 0.5) * (0.18 + gpuHeat * 0.2);
+  flick += (target - flick) * Math.min(1, dt * 9);
+  fireImg.style.opacity = Math.max(0.2, Math.min(1, flick)).toFixed(3);
+
+  g2.globalCompositeOperation = 'lighter';
+  // embers rising from the fire
+  const live = Math.round(EMBERS.length * (0.45 + gpuHeat * 0.55));
+  for (let i = 0; i < live; i++) {
+    const e = EMBERS[i];
+    e.life += dt; if (e.life > e.max) spawn(e);
+    e.vx += Math.sin((tSec + i) * 1.7) * 8 * dt; e.x += e.vx * dt; e.y += e.vy * dt;
+    const a = Math.sin(Math.PI * e.life / e.max), [px, py] = P(e.x, e.y), sz = 14 * e.s * k;
+    g2.globalAlpha = a * 0.9; g2.drawImage(SPR.ember, px - sz / 2, py - sz / 2, sz, sz);
+  }
+
+  // mech lights pulse with the reactor (CPU): faster and brighter when busy
+  const period = 3.2 - Math.min(100, cpuLoad) / 100 * 2.6;
+  const pulse = 0.5 + 0.5 * Math.sin(tSec * 2 * Math.PI / period);
+  const base = 0.35 + Math.min(100, cpuLoad) / 100 * 0.35;
+  for (const [x, y] of ART.eyes) { const [px, py] = P(x, y), sz = 60 * ART.gs * k * (0.8 + pulse * 0.4); g2.globalAlpha = base + pulse * 0.4; g2.drawImage(SPR.glow, px - sz / 2, py - sz / 2, sz, sz); }
+  { const [px, py] = P(ART.chest[0], ART.chest[1]), sz = 130 * ART.gs * k * (0.85 + pulse * 0.35); g2.globalAlpha = base + pulse * 0.45; g2.drawImage(SPR.glow, px - sz / 2, py - sz / 2, sz, sz); }
+  // other lights in the scene breathe slowly on their own rhythm
+  const breathe = 0.5 + 0.5 * Math.sin(tSec * 2 * Math.PI / 4.2);
+  for (const [x, y, size, col] of ART.cores) { const [px, py] = P(x, y), sz = size * k * (0.85 + breathe * 0.3); g2.globalAlpha = 0.3 + breathe * 0.45; g2.drawImage(SPR[col] || SPR.glow, px - sz / 2, py - sz / 2, sz, sz); }
+
+  // rain or snow when it's coming down outside
+  if (fx.precip) {
+    const n = Math.round(DROPS.length * fx.precipAmt);
+    if (fx.precip === 'rain') {
+      g2.globalCompositeOperation = 'source-over'; g2.strokeStyle = 'rgba(190,200,215,.35)'; g2.lineWidth = Math.max(1, k * 1.2);
+      g2.globalAlpha = 1; g2.beginPath();
+      for (let i = 0; i < n; i++) {
+        const d = DROPS[i]; d.y += d.v * dt * 1.6; d.x += dt * 0.08; if (d.y > 1) { d.y -= 1.05; d.x = Math.random(); } if (d.x > 1) d.x -= 1;
+        const x = d.x * Wd, y = d.y * Hd, L = 22 * d.s * k; g2.moveTo(x, y); g2.lineTo(x - L * 0.18, y - L);
+      }
+      g2.stroke();
+    } else {
+      for (let i = 0; i < n; i++) {
+        const d = DROPS[i]; d.y += d.v * dt * 0.12; d.x += Math.sin(tSec + i) * dt * 0.02; if (d.y > 1) { d.y -= 1.02; d.x = Math.random(); }
+        const sz = 7 * d.s * k; g2.globalAlpha = 0.75; g2.drawImage(SPR.flake, d.x * Wd - sz / 2, d.y * Hd - sz / 2, sz, sz);
+      }
+    }
+  }
+  g2.globalAlpha = 1; g2.globalCompositeOperation = 'source-over';
+}
+
+// ---------- start ----------
+async function loadConfig() {
+  try {
+    const c = await (await fetch('config.json', { cache: 'no-store' })).json();
+    METRIC = c.units === 'metric'; CURRENCY = c.currency || '$'; PLACE = c.place || '';
+    const r = c.red_alert || {};
+    ALERT = { cpuTemp: r.cpu_temp ?? 85, gpuTemp: r.gpu_temp ?? 88, gpuHotspot: r.gpu_hotspot ?? 100 };
+    const b = c.shuttlebay || {};
+    RIDE = { enabled: b.enabled !== false, noGoBelow: b.no_go_below ?? 32, cautionBelow: b.caution_below ?? 40,
+             maxWind: b.max_wind ?? 25, maxGust: b.max_gust ?? 35, maxPrecip: b.max_precip ?? 40 };
+    const n = c.night || {};
+    NIGHT = { enabled: n.enabled !== false, start: n.start ?? 23, end: n.end ?? 7, dim: n.dim ?? 0.7 };
+  } catch (e) { /* opened without the helper - keep defaults */ }
+  nightWatch();
+}
+if (params.get('night')) $('dim').style.transition = 'none';
+if (params.get('demo')) document.body.classList.add('demo');
+window.addEventListener('resize', resize);
+resize(); drawRing(0); tick(); nightWatch();
+requestAnimationFrame(frame);
+setInterval(tick, 1000);
+setInterval(poll, 1000);
+setInterval(nightWatch, 30000);
+poll();
+loadConfig();
+pollWeather();
+setInterval(pollWeather, 5 * 60 * 1000);
+setTimeout(() => { pollAlerts(); pollMaint(); pollGame(); pollWeather(); }, 2500);
+setInterval(pollAlerts, 5 * 60 * 1000);
+setInterval(pollMaint, 10 * 60 * 1000);
+setInterval(pollGame, 5000);
+setInterval(showGame, 1000);
+// Safety net: start fresh every 6 hours (totals live in the helper, so nothing is lost).
+setTimeout(() => location.reload(), 6 * 3600 * 1000);
+</script>
+</body>
+</html>
